@@ -2439,6 +2439,11 @@ const app = createApp({
       if (mode === 'explain') { explainSource.value = typeof source === 'string' ? source : ''; explainKey.value++; }
       setAppMode(mode);
     }
+    function explainSimulatorDraft(){
+      const existing=window.VLexLearningStore?.getSection('explainer',{}).source;
+      if(existing && existing!==practiceCode.value && !confirm('توجد مسودة محفوظة في شرح الكود. فتح مسودة المحاكي بدلًا منها؟ إلغاء يحتفظ بمسودة الشرح.'))return;
+      openLearning('explain',practiceCode.value);
+    }
     function setSimulatorMode(mode){simulatorBeginner.value=mode==='simple';if(simulatorBeginner.value){techPreviewTab.value='result';techFocusPanel.value='';}const prefs=window.VLexLearningStore.getSection('preferences',{});if(!window.VLexLearningStore.setSection('preferences',{...prefs,simulatorMode:mode}))triggerToast('تعذر حفظ وضع المحاكي؛ التغيير لهذه الجلسة.', 'error')}
     const dictionaryLesson = computed(()=>{const term=String(selectedTerm.value?.term||'').replace(/[()\s]/g,'').toLowerCase().replace(/^array(?:\.prototype)?\./,'');const map={const:'js-values',let:'js-values',var:'js-values',filter:'js-map-filter',map:'js-map-filter',reduce:'js-reduce',ref:'vue-ref',reactive:'vue-reactive','v-model':'vue-model','v-for':'vue-list','v-if':'vue-conditional',computed:'vue-computed',watch:'vue-watch',addeventlistener:'js-events',return:'js-functions',promise:'js-promises',fetch:'js-fetch',localstorage:'js-storage'};return window.VLexJourneyContent.get(map[term]);});
     function tryDictionaryConcept(){if(dictionaryLesson.value)openJourney({id:dictionaryLesson.value.id,phase:1});else{dictionaryExpanded.value=true;dictionaryTab.value='example';nextTick(()=>document.querySelector('.dictionary-example-grid')?.scrollIntoView({block:'start',behavior:'smooth'}))}}
@@ -2607,7 +2612,7 @@ const app = createApp({
     // ==========================================
     return {
       workspaceNavOpen, workspaceTitle, workspaceNavigate, workspaceSelectTerm, workspaceTrapFocus,
-      dictionarySaveWarning, exportFullBackup, exportFullRecovery, importFullBackup, fullBackupMessage, learningReturnToArrow, learningReturnToGuided, learningReturnToJourney, openArrowPrerequisite, termSpeechStatus, speakTerm, learningStatus, explainSource, explainKey, openLearning, openJourney, journeyKey, journeyNavigate, dictionaryLesson, dictionaryExpanded, tryDictionaryConcept, simulatorBeginner, setSimulatorMode, hasJourneySimulatorSource, journeyReferenceActive, updateJourneySimulatorSource, simulatorReferenceWarning, openGuidedUnit, openLearningTerm, practiceFromLearning, navigateLearningSection, exportLearningData, importLearningData,
+      dictionarySaveWarning, exportFullBackup, exportFullRecovery, importFullBackup, fullBackupMessage, learningReturnToArrow, learningReturnToGuided, learningReturnToJourney, openArrowPrerequisite, termSpeechStatus, speakTerm, learningStatus, explainSource, explainKey, openLearning, openJourney, journeyKey, journeyNavigate, dictionaryLesson, dictionaryExpanded, tryDictionaryConcept, simulatorBeginner, setSimulatorMode, explainSimulatorDraft, hasJourneySimulatorSource, journeyReferenceActive, updateJourneySimulatorSource, simulatorReferenceWarning, openGuidedUnit, openLearningTerm, practiceFromLearning, navigateLearningSection, exportLearningData, importLearningData,
       techBeta, betaMuted, betaVolume, betaAudioStatus, betaAmbientEnabled, betaAmbientVolume, betaAmbientStatus, betaAmbientLabel, techToggleAmbient, betaWarnings, betaStorageStatus, techLanguage, techViewport, techEditorHeight, techPreviewHeight, techEditorWidth, techHiddenPanels, techAnyHidden, techPreviewWidth, techPanelVisible, techSetPanel, techResetLayout, techSetLanguage, techUpdateEditor, techEditorKeydown, techEditorReadonly, techBlockView, techToggleMotion, techToggleSound, techStopManual, techResetManual,
       techRunEvents, techCurrentRunEvents, techLatestError, techErrorIsCurrent, techDOMFields, techStageSignals, techTraceLimitation, techFlowSummary,
       techCustomWidth, techCustomHeight, techPreviewZoom, techDimensionDraft, techDimensionError, techConsoleHeight, techCompactPanel, techDragging,

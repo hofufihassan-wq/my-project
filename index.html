@@ -26,7 +26,7 @@
   <link rel="stylesheet" href="simulator-correction.css">
   <link rel="stylesheet" href="simulator-reference.css">
   <link rel="stylesheet" href="simulator-final.css">
-  <link rel="stylesheet" href="learning-explainer.css">
+  <link rel="stylesheet" href="learning-explainer.css?v=context-20261201">
   <link rel="stylesheet" href="learning-course.css">
   <link rel="stylesheet" href="guided-arrow.css">
   <link rel="stylesheet" href="guided-learning.css">
@@ -1779,7 +1779,7 @@
       <button class="tech-search" @click="setAppMode('lexicon')"><svg><use href="#i-book"/></svg><span>ابحث عن مفهوم في القاموس...</span><kbd>⌘ K</kbd></button>
       <div class="tech-top-tools"><button @click="techToggleMotion" :aria-pressed="techMotion" title="تفعيل أو إيقاف الحركة الزخرفية">✧</button><button @click="showProgressModal = true" title="سجل التعلّم، التقدم والنسخ الاحتياطي"><svg><use href="#i-note"/></svg></button><button @click="setAppMode('settings')" title="الإعدادات"><svg><use href="#i-settings"/></svg></button><button @click="setCategory('bookmarks'); setAppMode('lexicon')" title="عرض المفضلة"><svg><use href="#i-star"/></svg></button><button @click="showShortcutsModal = true" title="اختصارات لوحة المفاتيح">⌨</button><span class="tech-avatar" aria-label="مساحة تعلم محلية">V</span></div>
     </header>
-    <section class="simulator-mode-bar" aria-label="مستوى تفاصيل المحاكي"><div><strong>{{simulatorBeginner?'جرّب كودك بهدوء':'أدوات التجربة المتقدمة'}}</strong><p>{{simulatorBeginner?'المحرر، التشغيل والنتيجة. افتح المتقدم عندما تحتاج Console والتشخيص.':'المخطط والسجلات تعرض ما رصدته المنصة فعلًا، لا تتبعًا تخمينيًا لكل سطر.'}}</p></div><div><button @click="setSimulatorMode('simple')" :aria-pressed="simulatorBeginner" data-testid="simulator-simple">بسيط</button><button @click="setSimulatorMode('advanced')" :aria-pressed="!simulatorBeginner" data-testid="simulator-advanced">متقدم</button><button v-if="learningReturnToJourney&&!journeyReferenceActive" @click="journeyReferenceActive=true">العودة لكود الدرس</button></div></section>
+    <section class="simulator-mode-bar" aria-label="مستوى تفاصيل المحاكي"><div><strong>{{simulatorBeginner?'جرّب كودك بهدوء':'أدوات التجربة المتقدمة'}}</strong><p>{{simulatorBeginner?'المحرر، التشغيل والنتيجة. افتح المتقدم عندما تحتاج Console والتشخيص.':'المخطط والسجلات تعرض ما رصدته المنصة فعلًا، لا تتبعًا تخمينيًا لكل سطر.'}}</p></div><div><button data-testid="simulator-explain-draft" @click="explainSimulatorDraft">افهم مسودتي أولًا</button><button @click="setSimulatorMode('simple')" :aria-pressed="simulatorBeginner" data-testid="simulator-simple">بسيط</button><button @click="setSimulatorMode('advanced')" :aria-pressed="!simulatorBeginner" data-testid="simulator-advanced">متقدم</button><button v-if="learningReturnToJourney&&!journeyReferenceActive" @click="journeyReferenceActive=true">العودة لكود الدرس</button></div></section>
     <div class="tech-page-layout" dir="ltr">
       <aside class="tech-sidebar" dir="rtl">
         <section class="tech-panel tech-track-card"><div class="tech-track-title"><span class="tech-language-mark">{{ currentLesson.track === 'js' ? 'JS' : currentLesson.track.toUpperCase() }}</span><strong>{{ currentLesson.trackName }}</strong><span class="tech-mini-orbit">✧</span></div><p>تجارب مفتوحة · بلا درجات</p><div class="tech-track-light" aria-hidden="true"><i></i></div>
@@ -2497,7 +2497,7 @@
 <script src="learning-dictionary-status.js"></script>
 <script src="full-backup.js"></script>
 <script src="learning-store.js"></script>
-<script src="learning-explainer.js"></script>
+<script src="learning-explainer.js?v=context-20261201"></script>
 <script src="learning-course.js"></script>
 <script src="learning-course-advanced.js"></script>
 <script src="learning-css-lab.js"></script>
@@ -2520,6 +2520,6 @@
 <script src="learning-journey-home.js?v=obsidian-20261126"></script>
 <script src="learning-dashboard.js"></script>
 <script src="code-presentation.js"></script>
-<script src="app.js?v=obsidian-20261126"></script>
+<script src="app.js?v=context-20261201"></script>
 </body>
 </html>

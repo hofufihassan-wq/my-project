@@ -1,0 +1,43 @@
+{
+  "passed": 9,
+  "total": 9,
+  "rows": [
+    {
+      "name": "user CSS language suggestion, full context and correct value explanation in actual app",
+      "passed": true
+    },
+    {
+      "name": "input exact copy selection and restoration survive reload",
+      "passed": true
+    },
+    {
+      "name": "JS filter gets source-specific explanation without executing pasted code",
+      "passed": true
+    },
+    {
+      "name": "HTML explains actual href and tags while active content remains inert",
+      "passed": true
+    },
+    {
+      "name": "CSS teaching claims match real desktop and mobile rendering",
+      "passed": true
+    },
+    {
+      "name": "malformed JavaScript shows real parser diagnostic",
+      "passed": true
+    },
+    {
+      "name": "mobile CSS details and anchors remain usable with keyboard, no horizontal overflow",
+      "passed": true
+    },
+    {
+      "name": "simulator explanation shortcut protects prior explainer draft on cancellation",
+      "passed": true
+    },
+    {
+      "name": "no unhandled parent errors",
+      "passed": true
+    }
+  ],
+  "errors": []
+}
