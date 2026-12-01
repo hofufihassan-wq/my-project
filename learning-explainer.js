@@ -400,7 +400,7 @@
       function languageChanged(){clearTimeout(timer);result.value=null;selected.value=null;persist();queue();}
       function detectLanguage(){
         const text=source.value.trim();
-        language.value=/<(?:!doctype|html|main|div|section|button|p|h[1-6])(?:\s|>)/i.test(text)?'html':/<(?:template|script setup)\b/i.test(text)?'vue':/(?:^|[}\n])\s*(?:[.#:*@][^{}]+|[a-z][\w >,:.-]*)\s*\{[\s\S]*?[\w-]+\s*:\s*[^;{}]+[;}]/i.test(text)?'css':'javascript';
+        language.value=/^<(?:template|script\s+setup)\b/i.test(text)?'vue':/^<(?:!doctype|[a-z][\w-]*)(?:\s|>)/i.test(text)?'html':/(?:^|[}\n])\s*(?:[.#:*@][^{}]+|[a-z][\w >,:.-]*)\s*\{[\s\S]*?[\w-]+\s*:\s*[^;{}]+[;}]/i.test(text)?'css':'javascript';
         languageChanged();status.value='اللغة المقترحة: '+language.value+'؛ يمكنك تغييرها يدويًا.';
       }
       function sample(){source.value=samples[language.value];emit('draft-change',source.value);result.value=null;selected.value=null;persist();queue();}
@@ -410,6 +410,7 @@
       }
       function stopSpeech(){if(root.speechSynthesis)root.speechSynthesis.cancel();speech.value='توقف النطق.';}
       onUnmounted(()=>{clearTimeout(timer);if(utterance&&root.speechSynthesis)root.speechSynthesis.cancel();});
+      if(props.initialCode)detectLanguage();
       return{source,language,automatic,result,status,selected,speech,stale,composing,explain,edited,autoChanged,compositionStarted,languageChanged,detectLanguage,sample,speak,stopSpeech,openTerm:id=>emit('open-term',id)};
     },
     template:`<section class="vlex-explainer" dir="rtl" aria-labelledby="vlex-explain-title">
