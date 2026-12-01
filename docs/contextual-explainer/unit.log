@@ -1,0 +1,14 @@
+PASS complete user CSS parses every declaration with source locations
+PASS root variables and references are linked to actual values
+PASS sticky, grid, three-value spacing and alpha are specific
+PASS universal selector is not mistaken for a comment
+PASS media and hover explain real conditions without claiming current viewport
+PASS custom property multiple scoped definitions are not falsely resolved
+PASS undefined variable and unsupported property are explicit
+PASS comments strings URL and braces stay data and are not executed
+PASS malformed CSS shows parser diagnostic
+PASS JS AST explains declarations filter return log and does not execute
+PASS JavaScript comments and strings cannot fabricate AST calls
+PASS syntax error is surfaced without invented execution result
+PASS HTML tree includes attributes and actual content semantics without DOM insertion
+13/13
