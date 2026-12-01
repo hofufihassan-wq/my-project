@@ -170,7 +170,7 @@
   function summary(line, language) {
     const s=line.trim();
     if(!s)return 'سطر فارغ لتنظيم القراءة؛ لا يضيف تعليمة.';
-    if(/^(?:\/\/|\/\*|\*|<!--)/.test(s))return 'تعليق يشرح الكود للقارئ؛ ليس تعليمة تنفيذية.';
+    if(/^(?:\/\/|\/\*|<!--)/.test(s))return 'تعليق يشرح الكود للقارئ؛ ليس تعليمة تنفيذية.';
     if(language==='html'){
       if(/v-model/.test(s))return 'هنا ربط بين إدخال المستخدم وحالة Vue؛ تغير الحقل يحدّث القيمة وفق قواعد الربط.';
       if(/v-for/.test(s))return 'هنا تكرار لعناصر القالب من مجموعة؛ أسماء item وindex يحددها هذا التعبير.';
@@ -190,6 +190,128 @@
     if(/console\.(log|warn|error)\s*\(/.test(s))return 'استدعاء لعرض قيمة أو رسالة فيConsole عندما يصل التنفيذ لهذا السطر.';
     return 'عبارة أو جزء من عبارة JavaScript؛ الكلمات والرموز أدناه تشرح الصياغة، لا تثبت صحة منطق البرنامج.';
   }
+  // Parse trusted syntax only; never evaluate source or load its URLs.
+  function contextual(source, language) {
+    const C=root.VueLexiconCompiler, blocks=[], notes=[], lineDetails=new Map(), variables=[];
+    const put=(line,text)=>{if(!lineDetails.has(line))lineDetails.set(line,[]);lineDetails.get(line).push(text);};
+    const slice=node=>source.slice(node.start,node.end);
+    const target=selector=>selector.split(',').map(s=>{
+      s=s.trim();const child=s.match(/^([\w.-]+)\s*>\s*([\w.-]+)$/);if(child)return child[2]+' من الأبناء المباشرين لـ '+child[1];const descendant=s.match(/^([\w.-]+)\s+([\w.-]+)$/);if(descendant)return descendant[2]+' داخل '+descendant[1]+' بأي عمق';if(s===':root')return 'جذر الصفحة (مكان شائع لتعريف ألوان الموقع)';if(s==='*')return 'جميع العناصر';
+      return s.replace(/:hover/g,' عند مرور المؤشر').replace(/:focus-visible/g,' عند ظهور تركيز لوحة المفاتيح').replace(/^#([\w-]+)$/, 'العنصر صاحب id="$1"').replace(/^\.([\w-]+)$/, 'العناصر ذات class="$1"');
+    }).join('، وأيضًا ');
+    function conditions(node){const parts=[];for(let p=node.parent;p;p=p.parent)if(p.type==='atrule')parts.unshift('@'+p.name+' '+p.params);return parts;}
+    function conditionText(condition){
+      const max=condition.match(/max-width\s*:\s*([\d.]+\w+)/i),min=condition.match(/min-width\s*:\s*([\d.]+\w+)/i);
+      if(/prefers-reduced-motion\s*:\s*reduce/.test(condition))return 'عندما يطلب المستخدم تقليل الحركة من إعدادات جهازه';
+      if(max||min)return 'عندما يكون عرض نافذة العرض '+[max?'لا يزيد عن '+max[1]:'',min?'لا يقل عن '+min[1]:''].filter(Boolean).join(' و');
+      return 'داخل الشرط '+condition+'؛ لا نفترض أنه متحقق الآن';
+    }
+    function cssEffect(prop,value){
+      if(prop.startsWith('--'))return 'تعرّف الاسم '+prop+' بالقيمة '+value+'؛ لا يغيّر المظهر وحده، بل يُقرأ لاحقًا باستخدام var('+prop+').';
+      const words=value.split(/\s+/),sp=words.length===1?'كل الجهات '+value:words.length===2?'الأعلى والأسفل '+words[0]+'، واليمين واليسار '+words[1]:words.length===3?'الأعلى '+words[0]+'، والجانبان '+words[1]+'، والأسفل '+words[2]:'الأعلى '+words[0]+'، اليمين '+words[1]+'، الأسفل '+words[2]+'، اليسار '+words[3];
+      const fixed={
+        'box-sizing':value==='border-box'?'يدخل الحشو والحدود ضمن العرض والارتفاع المحددين؛ عرض 200px يبقى شاملًا لهما.':'يحدد طريقة حساب أبعاد الصندوق بالقيمة '+value,
+        display:value==='grid'?'يحوّل العنصر إلى شبكة Grid لترتيب أبنائه في صفوف وأعمدة.':value==='flex'?'يحوّل العنصر إلى حاوية Flex لترتيب أبنائه على محور.':value==='none'?'يخفي العنصر ويزيل مساحته من التخطيط.':'يضبط طريقة عرض الصندوق إلى '+value,
+        position:value==='sticky'?'يجعل العنصر يلتصق عند عتبة الإزاحة أثناء التمرير ضمن حاوية تمريره وحدود الحاوية التي تحتويه؛ وجود top يحدد عتبة الالتصاق.':value==='absolute'?'يخرج العنصر من التدفق العادي ويتموضع نسبةً إلى الكتلة الحاوية؛ غالبًا أقرب سلف متموضع.':value==='static'?'يعيد التموضع الطبيعي؛ إزاحات top ونظائرها لا تعمل كتموضع مطلق.':'يستخدم طريقة التموضع '+value,
+        top:'يضع الإزاحة العلوية '+value+' للعنصر المتموضع؛ مع sticky هذه عتبة الالتصاق.',
+        'z-index':'يضبط ترتيب التراكب إلى '+value+' داخل سياق التكديس؛ ليس ترتيبًا مطلقًا فوق كل الصفحة.',
+        'scroll-behavior':value==='smooth'?'يجعل الانتقال البرمجي أو عبر روابط الأجزاء سلسًا؛ لا يغيّر بالضرورة تمرير المستخدم اليدوي.':'يعيد سلوك الانتقال إلى '+value,
+        'scroll-padding-top':'يترك منطقة علوية مفضلة مقدارها '+value+' عند التمرير إلى هدف؛ يفيد لتجنب إخفاء العنوان خلف هيدر ثابت، وليس padding مرئيًا.',
+        'overflow-x':value==='hidden'?'يقص الزيادة الأفقية ويخفي شريطها؛ قد يخفي محتوى مهمًا، ولا يعالج سبب زيادة العرض.':'يعالج الزيادة الأفقية بالقيمة '+value,
+        'font-family':'يحاول استخدام الخطوط بالترتيب: '+value+'؛ ينتقل للتالي إذا لم يتوفر السابق.',
+        'font-size':value.startsWith('clamp(')?'يجعل حجم الخط مرنًا بين حد أدنى وقيمة مفضلة وحد أعلى: '+value+'.':'يضبط حجم الخط إلى '+value+'.',
+        'font-weight':'يضبط سماكة الخط إلى '+value+'؛ ظهور الوزن يعتمد على دعم الخط له.',
+        'line-height':'يضبط ارتفاع السطر إلى '+value+(/^[\d.]+$/.test(value)?' من حجم الخط؛ 1.9 يعني 1.9 ضعف حجمه.':'.'),
+        direction:'يضبط اتجاه النص الأساسي إلى '+(value==='ltr'?'من اليسار إلى اليمين.':value==='rtl'?'من اليمين إلى اليسار.':value),
+        'text-align':'يحاذي النص داخل العنصر: '+value+'.',
+        'letter-spacing':'يزيد/يضبط المسافة بين الحروف إلى '+value+'؛ راقب ملاءمته للخط العربي.',
+        cursor:value==='pointer'?'يعرض مؤشر اليد؛ لا يضيف وظيفة نقر أو إمكانية وصول بمفرده.':'يغيّر شكل المؤشر إلى '+value,
+        font:value==='inherit'?'يجعل الزر يرث إعدادات الخط من أبيه بدل خط المتصفح الافتراضي.':'يضبط اختصار إعدادات الخط: '+value,
+        'text-decoration':value==='none'?'يزيل زخرفة النص مثل تسطير الرابط؛ حافظ على وضوح أنه رابط.':'يضيف زخرفة النص '+value,
+        'flex-direction':'يرتب أبناء Flex '+(value==='column'?'عموديًا من أعلى إلى أسفل.':'باتجاه '+value+'.'),
+        'flex-wrap':value==='wrap'?'يسمح لأبناء Flex بالنزول إلى أسطر إضافية عند ضيق المساحة.':'يضبط التفاف أبناء Flex إلى '+value,
+        'grid-column':'يحدد موضع/امتداد العنصر في أعمدة شبكة الأب: '+value+'؛ يتطلب أن يكون عنصر Grid.',
+        'justify-self':'يحاذي العنصر نفسه على محور السطر داخل خلية Grid إلى '+value+'؛ لا يعمل لمحاذاة عنصر Flex بالطريقة نفسها.',
+        'align-items':'يحاذي الأبناء إلى '+value+' على المحور المتقاطع في Flex أو داخل مساحة Grid؛ معنى المحور يعتمد على التخطيط.',
+        'justify-content':'يوزع الأبناء/المسارات إلى '+value+' على المحور الرئيسي في Flex أو محور السطر في Grid، عند توفر مساحة.',
+        'align-content':'يوزع المحتوى/الأسطر إلى '+value+'؛ يلزم توفر مساحة زائدة حتى يظهر الأثر.',
+        gap:'يترك فجوة '+value+' بين أبناء Grid أو Flex؛ لا يضيف مسافة على الحافة الخارجية.',
+        'grid-template-columns':/repeat\(\s*([23])\s*,\s*minmax\(0,\s*1fr\)\s*\)/.test(value)?'ينشئ '+value.match(/repeat\(\s*(\d+)/)[1]+' أعمدة متساوية؛ minmax(0,1fr) يسمح بانكماشها بدل أن يفرض المحتوى عرضًا زائدًا.':value==='minmax(0, 1fr) auto minmax(0, 1fr)'?'ينشئ ثلاثة أعمدة: جانبان متساويان مرنان ووسط بحجم محتواه؛ يساعد على توسيط التنقل.':value==='1fr'?'يجعل الشبكة عمودًا واحدًا؛ تتراص البطاقات بدل توزيعها جنبًا إلى جنب.':'يحدد أعمدة الشبكة: '+value+'؛ fr حصة من المساحة المتاحة وauto يعتمد على المحتوى.',
+        'inset-inline-end':'يحدد الإزاحة عند نهاية محور السطر إلى '+value+'؛ تكون يسارًا في RTL ويمينًا في LTR عند الكتابة الأفقية.',
+        'overflow-wrap':value==='anywhere'?'يسمح بكسر الكلمات الطويلة عند الحاجة حتى لا تدفع البطاقات خارج الشاشة.':'يضبط كسر الكلمات بالقيمة '+value,
+        transition:value==='none'?'يلغي الانتقالات المتدرجة؛ يفيد عند طلب تقليل الحركة.':'ينعّم تغير '+(value==='0.3s'?'الخصائص القابلة للتحريك خلال 0.3 ثانية؛ كتابة المدة وحدها تعني all افتراضيًا.':value+'؛ لا يصنع التغير وحده، بل يحتاج تغير قيمة كحالة hover.'),
+        transform:value==='none'?'يلغي التحويل البصري، مثل ارتفاع البطاقة عند hover.':/^translateY\(-6px\)$/.test(value)?'يرفع البطاقة بصريًا 6px؛ لا يغيّر مواضع العناصر المجاورة في التدفق.':'يطبق التحويل البصري '+value+' دون إعادة ترتيب التدفق العادي.',
+        outline:'يرسم إطار تركيز '+value+' خارج الحدود دون حجز مساحة في التخطيط؛ يساعد مستخدم لوحة المفاتيح.',
+        border:value==='none'?'يزيل حد العنصر.':'يضبط الحد بالترتيب عرض/نمط/لون: '+value+(/#ffffff20/i.test(value)?'؛ آخر رقمين 20 شفافية HEX (نحو 12.5%).':'.'),
+        'border-radius':'يدوّر الزوايا بمقدار '+value+'.'
+      };
+      if(/^(margin|padding)-(top|right|bottom|left)$/.test(prop))return (prop.startsWith('margin')?'مسافة خارجية':'مسافة داخلية')+' في جهة '+({top:'الأعلى',right:'اليمين',bottom:'الأسفل',left:'اليسار'}[prop.split('-')[1]])+' مقدارها '+value+'.';
+      if((prop==='margin'||prop==='padding')&&/[()]/.test(value))return (prop==='margin'?'المسافة الخارجية':'المسافة الداخلية')+' تحسب بالتعبير '+value+'؛ لا نقسم تعبير الدالة إلى جهات منفصلة.';
+      if(prop==='margin'||prop==='padding')return (prop==='margin'?'مسافة خارج العنصر: ':'مسافة داخل حدوده: ')+sp+(value.includes('auto')?'؛ auto يوزع المساحة الحرة، مثل توسيط صندوق محدود العرض أفقيًا.':'.');
+      if(['color','background','background-color'].includes(prop))return (prop==='color'?'يضبط لون النص إلى ':value.startsWith('radial-gradient(')?'يرسم تدرجًا شعاعيًا ينتشر من المركز: ':'يضبط الخلفية إلى ')+value+(value==='inherit'?'؛ يرث القيمة من الأب.':'.');
+      if(/^(?:min-|max-)?(?:width|height)$/.test(prop))return (prop.startsWith('min-')?'يفرض حدًا أدنى لـ':prop.startsWith('max-')?'يفرض حدًا أقصى لـ':'يضبط ')+(prop.endsWith('width')?'العرض':'الارتفاع')+' إلى '+value+(/vh/.test(value)?'؛ vh نسبة من ارتفاع نافذة العرض، وليست ارتفاع المحتوى.':/%/.test(value)?'؛ النسبة تعتمد على أبعاد الكتلة الحاوية وفق الخاصية.':'.');
+      return fixed[prop]|| (css[prop]?css[prop].why+' القيمة هنا: '+value+'.':'الخاصية '+prop+' وقيمتها '+value+'؛ لا يوجد تفسير محلي متخصص لها بعد. راجع المرجع، ولا نفترض أثرًا غير معروف.');
+    }
+    try{
+      if(!C) return {blocks,notes:['المحلل البنيوي المحلي غير محمّل؛ المتاح شرح الكلمات فقط.'],lineDetails,variables};
+      if(language==='css'){
+        const parsed=C.compileStyle({source,filename:'Explain.css',id:'explain',scoped:false});
+        if(parsed.errors.length)throw parsed.errors[0];
+        const ast=parsed.rawResult.root;
+        ast.walkDecls(d=>{if(d.prop.startsWith('--'))variables.push({name:d.prop,value:d.value,line:d.source.start.line,selector:d.parent.selector||'',conditions:conditions(d)});});
+        ast.walkAtRules(a=>{const title='@'+a.name+' '+a.params;const text=a.name==='media'?conditionText(title):'قاعدة CSS من نوع '+title+'؛ لا يُحمّل الشرح أي مورد خارجي.';put(a.source.start.line,text);blocks.push({title,from:a.source.start.line,to:a.source.end.line,description:text,items:[]});});
+        ast.walkRules(rule=>{
+          const scope=conditions(rule),items=[];
+          put(rule.source.start.line,'تستهدف هذه القاعدة '+target(rule.selector)+(scope.length?'، '+scope.map(conditionText).join(' و'):'')+'.');
+          for(const d of rule.nodes||[])if(d.type==='decl'){
+            let text=cssEffect(d.prop,d.value);const links=[];
+            for(const m of d.value.matchAll(/var\(\s*(--[\w-]+)/g)){
+              const definitions=variables.filter(v=>v.name===m[1]);
+              if(definitions.length){const unambiguous=definitions.length===1&&definitions[0].selector===':root'&&!definitions[0].conditions.length;const v=definitions[0];text+=' '+m[1]+(unambiguous?' معرّف في :root بالقيمة '+v.value:' له '+definitions.length+' تعريف مرصود؛ القيمة الفعلية تعتمد على النطاق والتوارث والشرط')+' (السطر '+v.line+').';links.push({name:m[1],line:v.line});}
+              else text+=' لم يُعثر على تعريف '+m[1]+' في هذا المقطع؛ قد يأتي من ملف آخر أو من الأب، أو تُستخدم قيمة fallback إن وجدت.';
+            }
+            if(d.important)text+=' !important يرفع أولوية التصريح داخل قواعد التدرج؛ لا يعني تجاوز كل القواعد دائمًا.';
+            const item={line:d.source.start.line,property:d.prop,value:d.value,explanation:text,links};items.push(item);put(item.line,d.prop+': '+text);
+          }
+          blocks.push({title:rule.selector,from:rule.source.start.line,to:rule.source.end.line,description:'تطبّق على '+target(rule.selector)+(scope.length?' — '+scope.map(conditionText).join(' و'):'')+'.',items});
+        });
+        notes.push('هذه قراءة لقواعد التنسيق وليست صورة للصفحة: الأثر النهائي يعتمد على HTML وعلى التدرج والتوارث وباقي الملفات.');
+      }else if(language==='javascript'){
+        const ast=C.babelParse(source,{sourceType:'unambiguous'});
+        const expression=n=>n?slice(n):'بلا قيمة أولية';
+        const visit=n=>{
+          if(!n||!n.type)return;
+          let description='';
+          if(n.type==='VariableDeclarator')description='يحفظ '+expression(n.id)+' التعبير '+expression(n.init)+'. '+(n.init?.type==='ArrowFunctionExpression'?'القيمة دالة سهمية؛ تعريفها لا يشغّل جسمها.':n.init?.type==='ArrayExpression'?'القيمة مصفوفة؛ يمكن التعامل مع عناصرها لاحقًا.':'لا ننفذ التعبير أو نخمن قيمته هنا.');
+          if(/FunctionDeclaration/.test(n.type))description='يعرّف الدالة '+(n.id?.name||'غير المسماة')+' ومدخلاتها '+n.params.map(expression).join('، ')+'؛ جسمها يعمل عند الاستدعاء.';
+          if(n.type==='ReturnStatement')description='يرجع '+expression(n.argument)+' إلى مستدعي الدالة وينهي هذا الاستدعاء.';
+          if(n.type==='IfStatement')description='يفحص الشرط '+expression(n.test)+'؛ ينفذ الفرع الأول إن كانت قيمته truthy'+(n.alternate?'، وإلا ينتقل للبديل.':'.');
+          if(n.type==='CallExpression'){
+            const name=expression(n.callee),method=n.callee.property?.name;
+            description=method==='filter'?'يستدعي '+name+' بدالة الاختبار '+n.arguments.map(expression).join(', ')+'. إذا كان المستقبل مصفوفة، تعيد filter مصفوفة جديدة بالعناصر التي تعطي شرطًا truthy، وتبقي الأصل دون حذف.':method==='map'?'يستدعي '+name+' لتحويل كل عنصر عبر '+n.arguments.map(expression).join(', ')+'؛ إذا كان المستقبل مصفوفة فالناتج مصفوفة جديدة.':name==='console.log'?'يطبع في Console التعبيرات: '+n.arguments.map(expression).join('، ')+' عند الوصول إلى السطر؛ لا يضيفها تلقائيًا لواجهة الصفحة.':'يستدعي '+name+' ويمرر '+(n.arguments.map(expression).join('، ')||'بلا معاملات')+'؛ النتيجة تتوقف على تعريف الدالة وبيئة التشغيل.';
+          }
+          if(n.type==='AssignmentExpression')description='يحدّث '+expression(n.left)+' باستخدام '+n.operator+' والتعبير '+expression(n.right)+'.';
+          if(description){put(n.loc.start.line,description);blocks.push({title:slice(n).split('\n')[0].slice(0,120),from:n.loc.start.line,to:n.loc.end.line,description,items:[]});}
+          for(const [key,value]of Object.entries(n))if(!['loc','comments','tokens'].includes(key)){if(Array.isArray(value))value.forEach(visit);else if(value&&typeof value==='object')visit(value);}
+        };visit(ast.program);
+        notes.push('الشرح مبني على بنية JavaScript؛ لا ننفذ الدوال ولا نحسب نتائجها أو نثبت نطاق الأسماء أو صحة منطق البرنامج.');
+      }else if(language==='html'){
+        const parsed=C.compileTemplate({source,filename:'Explain.html',id:'explain',compilerOptions:{comments:true}});
+        if(parsed.errors.length)notes.push('تنبيه من محلل القالب: '+String(parsed.errors[0].message||parsed.errors[0]));
+        const visit=n=>{if(!n)return;if(n.type===1){
+          const attributes=(n.props||[]).map(p=>p.type===6?p.name+(p.value?'="'+p.value.content+'"':''):'توجيه '+p.name);
+          const items=(n.props||[]).map(p=>({line:p.loc.start.line,property:p.name,value:p.value?.content||'',explanation:p.type===6?(attrs[p.name]||'صفة '+p.name+'؛ تفسيرها يتوقف على نوع العنصر')+(p.value?'؛ القيمة هنا '+p.value.content+'.':'.'):'توجيه '+p.name+' في القالب؛ ليس صفة HTML عادية.'}));
+          const description='ينشئ <'+n.tag+'>: '+(tags[n.tag]||'عنصر مخصص أو غير معروف محليًا')+(attributes.length?'، بصفات '+attributes.join('، '):'')+'.';
+          const text=(n.children||[]).filter(c=>c.type===2).map(c=>c.content).join(' ').trim();
+          put(n.loc.start.line,description);blocks.push({title:'<'+n.tag+'>',from:n.loc.start.line,to:n.loc.end.line,description:description+(text?' النص المباشر داخله: '+text.slice(0,500):''),items});
+          if(n.tag==='script'||n.tag==='style')notes.push('لشرح محتوى '+n.tag+' بالتفصيل، انسخه في وضع '+(n.tag==='script'?'JavaScript':'CSS')+'؛ لا يتم تشغيله هنا.');
+        }for(const child of n.children||[])visit(child);};visit(parsed.ast);
+        notes.push('تُقرأ البنية محليًا دون إنشاء عناصر الكود الملصق في الصفحة. محلل القوالب قد يحذّر من HTML غير مكتمل؛ ليس مدقق توافق HTML شاملًا.');
+      }
+    }catch(error){notes.push('تعذر التحليل البنيوي: '+String(error.message||error)+(error.loc?.line?' — السطر '+error.loc.line:''));}
+    return {blocks:blocks.sort((a,b)=>a.from-b.from),notes,lineDetails,variables};
+  }
+
   function analyze(source, language, terms) {
     source=String(source==null?'':source);language=['html','css','javascript','vue'].includes(language)?language:'javascript';
     if(source.length>LIMITS.chars)return {ok:false,error:'الكود أكبر من20,000 محرف. قسّمه إلى أجزاء أصغر حتى يبقى الشرح واضحًا وسريعًا.',lines:[],relationships:[],warnings:[]};
@@ -247,7 +369,20 @@
     if(language==='vue'||language==='html')warnings.push('محتوى script/style على السطر نفسه، وصفات Vue المعقدة والتعبيرات داخل القالب لا تُحلل دلاليًا بالكامل؛ اختر اللغة أو افصلها لشرح أدق.');
     if(/\b(?:interface|type\s+\w+\s*=|enum|namespace)\b/.test(source))warnings.push('قد توجد صياغة TypeScript؛ لا يوجد فاحص أنواع هنا، ولا يصح وصفها بأنها JavaScript منفّذة.');
     if(/\/(?![/*])(?:\\.|[^/\n])+\/[dgimsuvy]*\b/.test(source))warnings.push('قد يوجد RegExp؛ فصله عن عامل القسمة يحتاج محللًا نحويًا كاملًا، فلا تعتمد فصل رموزه هنا.');
-    return {ok:true,language,lines,relationships,warnings,unknownCount:lines.reduce((n,l)=>n+l.tokens.filter(t=>t.kind==='unknown').length,0),note:'شرح محلي للصياغة والكلمات المعروفة، وليس تشغيلًا للكود أو فهمًا كاملًا لمعناه أو فحصًا لصحة البرنامج.'};
+    const context=contextual(source,language);
+    for(const line of lines)if(context.lineDetails.has(line.number)){
+      line.summary=context.lineDetails.get(line.number).join(' ');
+      const items=context.blocks.flatMap(b=>b.items).filter(d=>d.line===line.number);
+      for(const token of line.tokens){
+        const item=items.find(d=>d.property===token.text);
+        if(item){token.why=item.explanation;token.kind=item.explanation.includes('لا يوجد تفسير محلي')?'unknown':'known';token.arabic=css[item.property]?.arabic||('شرح '+item.property);}
+        else if(language==='css'&&token.kind==='unknown'){
+          const value=items.find(d=>d.value.includes(token.text));
+          if(value){token.kind='contextual';token.arabic='جزء من قيمة '+value.property;token.why=value.explanation;}
+        }
+      }
+    }
+    return {ok:true,language,blocks:context.blocks,reference:language==='css'?'https://developer.mozilla.org/en-US/docs/Web/CSS':language==='html'?'https://developer.mozilla.org/en-US/docs/Web/HTML':'https://developer.mozilla.org/en-US/docs/Web/JavaScript',contextNotes:context.notes,variables:context.variables,lines,relationships,warnings,unknownCount:lines.reduce((n,l)=>n+l.tokens.filter(t=>t.kind==='unknown').length,0),note:'شرح محلي للصياغة والكلمات المعروفة، وليس تشغيلًا للكود أو فهمًا كاملًا لمعناه أو فحصًا لصحة البرنامج.'};
   }
   const component={
     props:{terms:{type:Array,default:()=>[]},initialCode:{type:String,default:''}},emits:['open-term','draft-change'],
@@ -263,6 +398,11 @@
       function autoChanged(){queue();}
       function compositionStarted(){composing.value=true;clearTimeout(timer);}
       function languageChanged(){clearTimeout(timer);result.value=null;selected.value=null;persist();queue();}
+      function detectLanguage(){
+        const text=source.value.trim();
+        language.value=/<(?:!doctype|html|main|div|section|button|p|h[1-6])(?:\s|>)/i.test(text)?'html':/<(?:template|script setup)\b/i.test(text)?'vue':/(?:^|[}\n])\s*(?:[.#:*@][^{}]+|[a-z][\w >,:.-]*)\s*\{[\s\S]*?[\w-]+\s*:\s*[^;{}]+[;}]/i.test(text)?'css':'javascript';
+        languageChanged();status.value='اللغة المقترحة: '+language.value+'؛ يمكنك تغييرها يدويًا.';
+      }
       function sample(){source.value=samples[language.value];emit('draft-change',source.value);result.value=null;selected.value=null;persist();queue();}
       function speak(token){
         if(!root.speechSynthesis||!root.SpeechSynthesisUtterance){speech.value='النطق غير متاح في هذا المتصفح. التهجئة العربية التقريبية تظهر مع المصطلح.';return;}
@@ -270,19 +410,33 @@
       }
       function stopSpeech(){if(root.speechSynthesis)root.speechSynthesis.cancel();speech.value='توقف النطق.';}
       onUnmounted(()=>{clearTimeout(timer);if(utterance&&root.speechSynthesis)root.speechSynthesis.cancel();});
-      return{source,language,automatic,result,status,selected,speech,stale,composing,explain,edited,autoChanged,compositionStarted,languageChanged,sample,speak,stopSpeech,openTerm:id=>emit('open-term',id)};
+      return{source,language,automatic,result,status,selected,speech,stale,composing,explain,edited,autoChanged,compositionStarted,languageChanged,detectLanguage,sample,speak,stopSpeech,openTerm:id=>emit('open-term',id)};
     },
     template:`<section class="vlex-explainer" dir="rtl" aria-labelledby="vlex-explain-title">
       <div class="vlex-explain-heading"><div><p class="vlex-explain-eyebrow">افهم قبل ما تنسخ</p><h2 id="vlex-explain-title">اشرح لي الكود</h2></div><span class="vlex-explain-badge">محلي • بلا إرسال الكود لخدمة خارجية</span></div>
-      <p class="vlex-explain-intro">الصق الكود، ثم اضغط «اشرح لي». نفكك السطور والكلمات والرموز المعروفة ونربط الأسماء بتعريفاتها. هذا شرح ثابت؛ ما يشغّل الكود ولا يضمن صحة البرنامج. الأسماء المجهولة تظهر بوضوح.</p>
-      <div class="vlex-explain-toolbar"><label>لغة المصدر <select data-testid="explain-language" v-model="language" @change="languageChanged"><option value="javascript">JavaScript</option><option value="html">HTML</option><option value="css">CSS</option><option value="vue">Vue SFC</option></select></label><button type="button" @click="sample" data-testid="explain-sample">حمّل مثالًا للتعلم</button><label class="vlex-explain-auto"><input type="checkbox" v-model="automatic" @change="autoChanged" data-testid="explain-auto"> شرح تلقائي بعد توقف الكتابة</label></div>
+      <p class="vlex-explain-intro">الصق الكود، ثم اضغط «اشرح لي». نفكك السطور والكلمات والرموز المعروفة ونربط الأسماء بتعريفاتها. ابدأ بالفكرة العامة، ثم افتح الجزء الذي تريد فهمه: من يستهدف؟ ماذا تغيّر هذه القيمة؟ وكيف يرتبط بباقي المصدر؟ التحليل محلي ولا ينفذ الكود.</p>
+      <div class="vlex-explain-toolbar"><label>لغة المصدر <select data-testid="explain-language" v-model="language" @change="languageChanged"><option value="javascript">JavaScript</option><option value="html">HTML</option><option value="css">CSS</option><option value="vue">Vue SFC</option></select></label><button type="button" @click="detectLanguage" data-testid="explain-detect">تعرّف على اللغة</button><button type="button" @click="sample" data-testid="explain-sample">حمّل مثالًا للتعلم</button><label class="vlex-explain-auto"><input type="checkbox" v-model="automatic" @change="autoChanged" data-testid="explain-auto"> شرح تلقائي بعد توقف الكتابة</label></div>
       <label class="vlex-explain-source-label" for="vlex-explain-source">الكود المراد فهمه <small>حتى300 سطر و20,000 محرف؛ نسخة الشرح لا تعدل مصدر التطبيق.</small></label>
       <div class="vlex-editor-bar" dir="ltr"><span class="vlex-file-name">{{ language === 'javascript' ? 'source.js' : language === 'html' ? 'source.html' : language === 'css' ? 'source.css' : 'Source.vue' }}</span><span class="vlex-language-badge">{{ language === 'javascript' ? 'JavaScript' : language.toUpperCase() }}</span></div><div class="vlex-code-shell"><pre class="vlex-code-paint" aria-hidden="true"></pre><textarea v-code-editor="language" id="vlex-explain-source" data-testid="explain-source" dir="ltr" spellcheck="false" v-model="source" @input="edited" @compositionstart="compositionStarted" @compositionend="composing=false; edited()" placeholder="const count = 1;\nconsole.log(count);"></textarea></div>
       <div class="vlex-explain-toolbar"><button type="button" class="vlex-explain-primary" @click="explain" data-testid="explain-run">اشرح لي</button><p class="vlex-explain-status" role="status" data-testid="explain-status">{{ status }}</p></div>
       <p v-if="stale" class="vlex-explain-warning" role="status">الشرح المعروض لنسخة سابقة. اضغط «اشرح لي» لتحديثه.</p>
       <div v-if="result && result.ok" class="vlex-explain-results" data-testid="explain-results">
-        <aside class="vlex-explain-limits"><strong>كيف نقرأ هذا الشرح؟</strong><p>{{ result.note }}</p><p>أجزاء تحتاج سياقًا: {{ result.unknownCount }}. «اسم يختاره المبرمج» ليس قيمة متغير مراقبة.</p><p v-for="warning in result.warnings" :key="warning">{{ warning }}</p></aside>
-        <div class="vlex-explain-workspace"><div class="vlex-explain-lines"><article v-for="line in result.lines" :key="line.number" class="vlex-explain-line"><header><span>السطر {{ line.number }}</span><small>{{ line.language }}</small></header><pre dir="ltr"><code v-code-view="{source:line.source || ' ',language:language}">{{ line.source || ' ' }}</code></pre><p>{{ line.summary }}</p><div class="vlex-explain-tokens"><button v-for="(token,index) in line.tokens" :key="index" type="button" :class="['vlex-token', 'vlex-token-'+token.kind]" @click="selected={...token,line:line.number}" :aria-label="'شرح ' + token.text" :title="token.arabic"><code dir="ltr">{{ token.text }}</code></button></div><small v-if="!line.tokens.length">لا توجد كلمة أو رمز لتحليله في هذا السطر.</small></article></div>
+        <section v-if="result.blocks.length" class="vlex-context" data-testid="explain-context">
+          <header><div><p class="vlex-explain-eyebrow">من الصورة الكبيرة إلى التفاصيل</p><h3>ماذا يفعل هذا الكود؟</h3></div><span>{{ result.blocks.length }} جزءًا مترابطًا</span></header>
+          <p v-if="language==='css'">التنسيق يحدد شكل العناصر وتوزيعها. اقرأ القواعد بالترتيب، ثم لاحظ ما يتغير عند التفاعل أو صغر الشاشة.</p>
+          <p v-else-if="language==='html'">هذه خريطة عناصر الواجهة وصفاتها. افتح العنصر لتفهم دوره قبل الانتقال إلى تنسيقه أو سلوكه.</p>
+          <p v-else>نتتبع التعريفات والشروط والاستدعاءات المكتوبة، دون تخمين نتائج التنفيذ.</p>
+          <nav aria-label="أجزاء الشرح" class="vlex-context-map"><a v-for="(block,index) in result.blocks" :key="index" :href="'#explain-block-'+index"><code dir="ltr">{{ block.title }}</code></a></nav>
+          <details v-for="(block,index) in result.blocks" :key="index" :id="'explain-block-'+index" :open="index===0" class="vlex-context-block">
+            <summary><code dir="ltr">{{ block.title }}</code><small>السطر {{block.from}} — {{block.to}}</small></summary>
+            <p>{{ block.description }}</p>
+            <ol v-if="block.items.length"><li v-for="(item,itemIndex) in block.items" :key="itemIndex"><div class="vlex-context-value"><code dir="ltr">{{item.property}}: {{item.value}}</code><small>سطر {{item.line}}</small></div><p>{{item.explanation}}</p></li></ol>
+            <p v-if="block.items.length" class="vlex-context-question">اسأل نفسك: لو غيّرت قيمة واحدة هنا، أي جزء من الشكل سيتغير؟ جرّب تغييرًا واحدًا كل مرة في ملفك أو المختبر المناسب.</p>
+          </details>
+          <a :href="result.reference" target="_blank" rel="noopener noreferrer">مرجع اللغة في MDN ↗</a>
+        </section>
+        <details class="vlex-explain-limits" open><summary><strong>حدود الشرح والملاحظات</strong></summary><p v-for="note in result.contextNotes" :key="note">{{note}}</p><strong>كيف نقرأ هذا الشرح؟</strong><p>{{ result.note }}</p><p>أجزاء تحتاج سياقًا: {{ result.unknownCount }}. «اسم يختاره المبرمج» ليس قيمة متغير مراقبة.</p><p v-for="warning in result.warnings" :key="warning">{{ warning }}</p></details>
+        <h3 class="vlex-line-heading">اقرأ سطرًا أو اختر كلمة للتفصيل</h3><div class="vlex-explain-workspace"><div class="vlex-explain-lines"><article v-for="line in result.lines" :key="line.number" class="vlex-explain-line"><header><span>السطر {{ line.number }}</span><small>{{ line.language }}</small></header><pre dir="ltr"><code v-code-view="{source:line.source || ' ',language:language}">{{ line.source || ' ' }}</code></pre><p>{{ line.summary }}</p><div class="vlex-explain-tokens"><button v-for="(token,index) in line.tokens" :key="index" type="button" :class="['vlex-token', 'vlex-token-'+token.kind]" @click="selected={...token,line:line.number}" :aria-label="'شرح ' + token.text" :title="token.arabic"><code dir="ltr">{{ token.text }}</code></button></div><small v-if="!line.tokens.length">لا توجد كلمة أو رمز لتحليله في هذا السطر.</small></article></div>
         <aside class="vlex-token-detail" aria-live="polite"><template v-if="selected"><p class="vlex-explain-eyebrow">من السطر {{ selected.line }}</p><h3 dir="auto">{{ selected.text }}</h3><strong>{{ selected.arabic }}</strong><p>{{ selected.why }}</p><p v-if="selected.pronunciation">نطق تقريبي: {{ selected.pronunciation }}</p><pre v-if="selected.example" dir="ltr"><code v-code-view="{source:selected.example,language:language}">{{ selected.example }}</code></pre><div class="vlex-explain-toolbar"><button type="button" @click="speak(selected)">انطق بالإنجليزية</button><button type="button" @click="stopSpeech">إيقاف النطق</button></div><p role="status">{{ speech }}</p><button v-for="term in selected.references" :key="term.id" type="button" @click="openTerm(term.id)">افتح {{ term.term }} في القاموس ←</button></template><p v-else>اضغط أي كلمة أو رمز من السطر، وتشوف معناها وليش نستخدمها ومثالًا عليها. الأجزاء غير المعروفة ما نعطيها معنى مفترضًا.</p></aside></div>
         <section v-if="result.relationships.length" class="vlex-explain-relations"><h3>الربط بين أجزاء الكود</h3><p>مطابقة أسماء نصية للتعريف، وليست حلًا لنطاقات JavaScript أو تتبعًا للتنفيذ.</p><ul><li v-for="relation in result.relationships" :key="relation.name+'-'+relation.to"><code>{{ relation.name }}</code>: تعريف مرصود في السطر{{ relation.from }}، واستعمال الاسم في السطر{{ relation.to }}.</li></ul></section>
         <section class="vlex-explain-check"><h3>جرّب تتأكد من فهمك</h3><p>اختر اسم متغير أو قيمة في المثال، وتوقّع وش يتغير قبل التشغيل. بعدين جرّبه في المختبر المناسب وقارن النتيجة. ما نعطي حكم نجاح للكود من مجرد وجود شرح.</p></section>
